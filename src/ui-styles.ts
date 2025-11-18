@@ -1368,6 +1368,28 @@ const styles = `
         outline: none;
     }
 
+    .input-field.drag-over {
+        border: 2px dashed var(--vscode-focusBorder) !important;
+        background-color: var(--vscode-inputOption-hoverBackground) !important;
+        transition: all 0.2s ease;
+
+    .drag-tooltip {
+        position: fixed;
+        background: var(--vscode-editorWidget-background);
+        border: 1px solid var(--vscode-editorWidget-border);
+        color: var(--vscode-editorWidget-foreground);
+        padding: 6px 12px;
+        border-radius: 4px;
+        font-size: 12px;
+        z-index: 10000;
+        pointer-events: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        white-space: nowrap;
+        display: none;
+        transition: opacity 0.2s ease;
+    }
+    }
+
     .input-field::placeholder {
         color: var(--vscode-input-placeholderForeground);
         border: none;

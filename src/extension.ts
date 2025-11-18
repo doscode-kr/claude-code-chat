@@ -300,6 +300,9 @@ class ClaudeChatProvider {
 			case 'createImageFile':
 				this._createImageFile(message.imageData, message.imageType);
 				return;
+		case 'createFile':
+			this._createFile(message.fileData, message.fileName, message.fileType);
+			return;
 			case 'permissionResponse':
 				this._handlePermissionResponse(message.id, message.approved, message.alwaysAllow);
 				return;
@@ -2384,6 +2387,60 @@ class ClaudeChatProvider {
 		} catch (error) {
 			console.error('Error creating image file:', error);
 			vscode.window.showErrorMessage('Failed to create image file');
+		}
+	}
+
+	private async _createFile(fileData: string, fileName: string, fileType: string) {
+		try {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+			if (!workspaceFolder) { return; }
+
+			// Extract base64 data from data URL
+			const base64Data = fileData.split(',')[1];
+			const buffer = Buffer.from(base64Data, 'base64');
+
+			// Sanitize filename: allow only alphanumeric, dots, and hyphens
+			const sanitizedName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
+
+			// Create unique filename with timestamp
+			const timestamp = Date.now();
+			const uniqueFileName = `file_${timestamp}_${sanitizedName}`;
+
+			// Create files folder in workspace .claude directory
+			const filesDir = vscode.Uri.joinPath(
+				workspaceFolder.uri,
+				'.claude',
+				'claude-code-chat-files'
+			);
+			await vscode.workspace.fs.createDirectory(filesDir);
+
+			// Create .gitignore to ignore all files
+			const gitignorePath = vscode.Uri.joinPath(filesDir, '.gitignore');
+			try {
+				await vscode.workspace.fs.stat(gitignorePath);
+			} catch {
+				// .gitignore doesn't exist, create it
+				const gitignoreContent = new TextEncoder().encode('*\n');
+				await vscode.workspace.fs.writeFile(gitignorePath, gitignoreContent);
+			}
+
+			// Create the file
+			const filePath = vscode.Uri.joinPath(filesDir, uniqueFileName);
+			await vscode.workspace.fs.writeFile(filePath, buffer);
+
+			// Send the file path back to webview
+			this._postMessage({
+				type: 'filePath',
+				data: {
+					filePath: filePath.fsPath,
+					originalName: fileName
+				}
+			});
+
+			console.log(`Created file: ${uniqueFileName}`);
+		} catch (error) {
+			console.error('Error creating file:', error);
+			vscode.window.showErrorMessage('Failed to create file');
 		}
 	}
 

@@ -1026,6 +1026,110 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 			// but ensure paste will work when selected
 		});
 
+		// Drag & Drop event handlers for file attachment
+		// Add handlers to both messageInput and its parent container for better coverage
+		const dropTargets = [messageInput, messageInput.parentElement];
+		
+		dropTargets.forEach(target => {
+			if (!target) return;
+			
+			target.addEventListener('dragenter', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				messageInput.classList.add('drag-over');
+			});
+
+			target.addEventListener('dragover', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				// Force copy effect to allow drop without Shift key
+				if (e.dataTransfer) {
+					e.dataTransfer.dropEffect = 'copy';
+				}
+				
+				// Show shift key guidance tooltip
+				const message = e.shiftKey 
+					? '📎 Release to attach file' 
+					: '⌨️ Hold Shift key to attach';
+				showDragTooltip(message, e.clientX, e.clientY);
+				
+				messageInput.classList.add('drag-over');
+			});
+
+			target.addEventListener('dragleave', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				// Only remove class if leaving the entire drop zone
+				if (!target.contains(e.relatedTarget)) {
+				hideDragTooltip();
+					messageInput.classList.remove('drag-over');
+				}
+			});
+
+			target.addEventListener('drop', async (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+			hideDragTooltip();
+				messageInput.classList.remove('drag-over');
+
+				const files = e.dataTransfer?.files;
+				if (!files || files.length === 0) {
+					return;
+				}
+
+				// Process each dropped file
+				for (let i = 0; i < files.length; i++) {
+					const file = files[i];
+
+					if (file.type.startsWith('image/')) {
+						// Image file: reuse existing createImageFile logic
+						const reader = new FileReader();
+						reader.onload = (event) => {
+							vscode.postMessage({
+								type: 'createImageFile',
+								imageData: event.target.result,
+								imageType: file.type
+							});
+						};
+						reader.readAsDataURL(file);
+					} else {
+						// General file: use new createFile message
+						const reader = new FileReader();
+						reader.onload = (event) => {
+							vscode.postMessage({
+								type: 'createFile',
+								fileData: event.target.result,
+								fileName: file.name,
+								fileType: file.type
+							});
+						};
+						reader.readAsDataURL(file);
+					}
+				}
+			});
+		});
+
+
+		// Drag-and-drop tooltip for Shift key guidance
+		let dragTooltip = null;
+
+		function showDragTooltip(message, x, y) {
+			if (!dragTooltip) {
+				dragTooltip = document.createElement('div');
+				dragTooltip.className = 'drag-tooltip';
+				document.body.appendChild(dragTooltip);
+			}
+			dragTooltip.textContent = message;
+			dragTooltip.style.left = x + 'px';
+			dragTooltip.style.top = (y - 40) + 'px';
+			dragTooltip.style.display = 'block';
+		}
+
+		function hideDragTooltip() {
+			if (dragTooltip) {
+				dragTooltip.style.display = 'none';
+			}
+		}
 		// Initialize textarea height
 		adjustTextareaHeight();
 
@@ -2005,6 +2109,35 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 					}
 					break;
 					
+
+			case 'filePath':
+				// Handle general file path response (from drag & drop)
+				if (message.data.filePath) {
+					// Get current cursor position and content
+					const cursorPosition = messageInput.selectionStart || messageInput.value.length;
+					const currentValue = messageInput.value || '';
+
+					// Insert the file path at the current cursor position
+					const textBefore = currentValue.substring(0, cursorPosition);
+					const textAfter = currentValue.substring(cursorPosition);
+
+					// Add a space before the path if there's text before and it doesn't end with whitespace
+					const separator = (textBefore && !textBefore.endsWith(' ') && !textBefore.endsWith('\\n')) ? ' ' : '';
+
+					messageInput.value = textBefore + separator + message.data.filePath + textAfter;
+
+					// Move cursor to end of inserted path
+					const newCursorPosition = cursorPosition + separator.length + message.data.filePath.length;
+					messageInput.setSelectionRange(newCursorPosition, newCursorPosition);
+
+					// Focus back on textarea and adjust height
+					messageInput.focus();
+					adjustTextareaHeight();
+
+					console.log('Inserted file path:', message.data.filePath);
+					console.log('Original file name:', message.data.originalName);
+				}
+				break;
 				case 'updateTokens':
 					// Update token totals in real-time
 					totalTokensInput = message.data.totalTokensInput || 0;
