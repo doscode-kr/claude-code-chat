@@ -153,6 +153,8 @@ class ClaudeChatProvider {
 	private _selectedModel: string = 'default'; // Default model
 	private _isProcessing: boolean | undefined;
 	private _draftMessage: string = '';
+	private _planModeEnabled: boolean = false;
+	private _thinkingModeEnabled: boolean = false;
 
 	constructor(
 		private readonly _extensionUri: vscode.Uri,
@@ -172,6 +174,10 @@ class ClaudeChatProvider {
 
 		// Load cached subscription type (will be refreshed on first message)
 		this._subscriptionType = this._context.globalState.get('claude.subscriptionType');
+
+		// Load saved toggle states
+		this._planModeEnabled = this._context.globalState.get('claude.planModeEnabled', false);
+		this._thinkingModeEnabled = this._context.globalState.get('claude.thinkingModeEnabled', false);
 
 		// Resume session from latest conversation
 		const latestConversation = this._getLatestConversation();
@@ -2598,7 +2604,9 @@ class ClaudeChatProvider {
 			'wsl.distro': config.get<string>('wsl.distro', 'Ubuntu'),
 			'wsl.nodePath': config.get<string>('wsl.nodePath', '/usr/bin/node'),
 			'wsl.claudePath': config.get<string>('wsl.claudePath', '/usr/local/bin/claude'),
-			'permissions.yoloMode': config.get<boolean>('permissions.yoloMode', false)
+			'permissions.yoloMode': config.get<boolean>('permissions.yoloMode', false),
+			'planModeEnabled': this._planModeEnabled,
+			'thinkingModeEnabled': this._thinkingModeEnabled
 		};
 
 		this._postMessage({
@@ -2634,7 +2642,15 @@ class ClaudeChatProvider {
 
 		try {
 			for (const [key, value] of Object.entries(settings)) {
-				if (key === 'permissions.yoloMode') {
+				if (key === 'planModeEnabled') {
+					// Save to globalState for persistence across sessions
+					this._planModeEnabled = value;
+					await this._context.globalState.update('claude.planModeEnabled', value);
+				} else if (key === 'thinkingModeEnabled') {
+					// Save to globalState for persistence across sessions
+					this._thinkingModeEnabled = value;
+					await this._context.globalState.update('claude.thinkingModeEnabled', value);
+				} else if (key === 'permissions.yoloMode') {
 					// YOLO mode is workspace-specific
 					await config.update(key, value, vscode.ConfigurationTarget.Workspace);
 				} else {

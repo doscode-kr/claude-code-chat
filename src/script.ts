@@ -861,15 +861,20 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 			} else {
 				switchElement.classList.remove('active');
 			}
+			// Save state to extension for persistence
+			vscode.postMessage({
+				type: 'updateSettings',
+				settings: { planModeEnabled: planModeEnabled }
+			});
 		}
 
 		function toggleThinkingMode() {
 			thinkingModeEnabled = !thinkingModeEnabled;
-			
+
 			if (thinkingModeEnabled) {
 				sendStats('Thinking mode enabled');
 			}
-			
+
 			const switchElement = document.getElementById('thinkingModeSwitch');
 			const toggleLabel = document.getElementById('thinkingModeLabel');
 			if (thinkingModeEnabled) {
@@ -883,6 +888,11 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 					toggleLabel.textContent = 'Thinking Mode';
 				}
 			}
+			// Save state to extension for persistence
+			vscode.postMessage({
+				type: 'updateSettings',
+				settings: { thinkingModeEnabled: thinkingModeEnabled }
+			});
 		}
 
 
@@ -3440,7 +3450,7 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 				const thinkingIntensity = message.data['thinking.intensity'] || 'think';
 				const intensityValues = ['think', 'think-hard', 'think-harder', 'ultrathink'];
 				const sliderValue = intensityValues.indexOf(thinkingIntensity);
-				
+
 				// Update thinking intensity modal if it exists
 				const thinkingIntensitySlider = document.getElementById('thinkingIntensitySlider');
 				if (thinkingIntensitySlider) {
@@ -3450,18 +3460,53 @@ const getScript = (isTelemetryEnabled: boolean) => `<script>
 					// Update toggle name even if modal isn't open
 					updateThinkingModeToggleName(sliderValue >= 0 ? sliderValue : 0);
 				}
-				
+
 				document.getElementById('wsl-enabled').checked = message.data['wsl.enabled'] || false;
 				document.getElementById('wsl-distro').value = message.data['wsl.distro'] || 'Ubuntu';
 				document.getElementById('wsl-node-path').value = message.data['wsl.nodePath'] || '/usr/bin/node';
 				document.getElementById('wsl-claude-path').value = message.data['wsl.claudePath'] || '/usr/local/bin/claude';
 				document.getElementById('yolo-mode').checked = message.data['permissions.yoloMode'] || false;
-				
+
 				// Update yolo warning visibility
 				updateYoloWarning();
-				
+
 				// Show/hide WSL options
 				document.getElementById('wslOptions').style.display = message.data['wsl.enabled'] ? 'block' : 'none';
+
+				// Restore Plan Mode toggle state
+				if (message.data.planModeEnabled !== undefined) {
+					planModeEnabled = message.data.planModeEnabled;
+					const planSwitch = document.getElementById('planModeSwitch');
+					if (planSwitch) {
+						if (planModeEnabled) {
+							planSwitch.classList.add('active');
+						} else {
+							planSwitch.classList.remove('active');
+						}
+					}
+				}
+
+				// Restore Thinking Mode toggle state
+				if (message.data.thinkingModeEnabled !== undefined) {
+					thinkingModeEnabled = message.data.thinkingModeEnabled;
+					const thinkingSwitch = document.getElementById('thinkingModeSwitch');
+					const thinkingLabel = document.getElementById('thinkingModeLabel');
+					if (thinkingSwitch) {
+						if (thinkingModeEnabled) {
+							thinkingSwitch.classList.add('active');
+							// Update the label to show current intensity
+							if (thinkingLabel) {
+								const intensityNames = ['Thinking', 'Think Hard', 'Think Harder', 'Ultrathink'];
+								thinkingLabel.textContent = intensityNames[sliderValue >= 0 ? sliderValue : 0];
+							}
+						} else {
+							thinkingSwitch.classList.remove('active');
+							if (thinkingLabel) {
+								thinkingLabel.textContent = 'Thinking Mode';
+							}
+						}
+					}
+				}
 			}
 
 			if (message.type === 'platformInfo') {
